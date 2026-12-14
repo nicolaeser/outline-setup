@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-cp generate-env.sh .env.example docker-compose.yml "$work/"
+root=$PWD
+cp generate-env.sh "$work/"
 cd "$work"
 
 generate() {
@@ -20,6 +21,16 @@ reject() {
 reject
 reject OUTLINE_URL=https://wiki.example.org OUTLINE_PORT=65536
 [[ ! -e .env ]]
+
+generate OUTLINE_URL=https://wiki.example.org
+[[ ! -e .env.example ]]
+grep -qx 'OUTLINE_PORT=3000' .env
+grep -qx "OUTLINE_OIDC_DISPLAY_NAME='OpenID Connect'" .env
+if [[ -f $root/.env.example ]]; then
+  grep '^OUTLINE_' "$root/.env.example" > reference
+  sed -E 's/^(OUTLINE_[A-Z_]+=)[0-9a-f]{64}$/\1generate-a-random-value/;s|^OUTLINE_URL=.*|OUTLINE_URL=|' .env > defaults
+  cmp reference defaults
+fi
 
 sample="test's #\$value"
 generate OUTLINE_URL=https://wiki.example.org/ \
@@ -43,12 +54,12 @@ cmp original .env
 generate
 cmp original .env.bak
 cmp original .env
-echo 'OUTLINE_NEW_SETTING=default' >> .env.example
-generate OUTLINE_NEW_SETTING=custom
+echo 'OUTLINE_NEW_SETTING=custom' >> .env
 generate
 grep -qx 'OUTLINE_NEW_SETTING=custom' .env
 grep -qx 'CUSTOM_SETTING=keep' .env
 if command -v docker >/dev/null; then
+  cp "$root/docker-compose.yml" .
   docker compose config --quiet
 fi
 echo "Setup tests passed."

@@ -28,8 +28,7 @@ EOF
   esac
 done
 
-[[ -r .env.example ]] || fail "Missing .env.example"
-[[ ! -L $output && ! -d $output && ! $output -ef .env.example ]] || fail "Invalid output file"
+[[ ! -L $output && ! -d $output && ${output##*/} != .env.example ]] || fail "Invalid output file"
 if [[ -f $output ]] && ! $force; then
   fail "$output already exists. Use --force to update it."
 fi
@@ -43,22 +42,47 @@ parse_value() {
     \'*\') value=${value:1:${#value}-2}; value=${value//"$escaped_quote"/$quote} ;;
     \"*\") value=${value:1:${#value}-2} ;;
   esac
-  printf -v "$2" '%s' "$value"
+  printf '%s' "$value"
 }
 
-# Read only template keys. Never execute .env as shell code.
 keys=()
-while IFS= read -r line || [[ -n $line ]]; do
-  [[ $line =~ ^(OUTLINE_[A-Z0-9_]+)= ]] || continue
-  key=${BASH_REMATCH[1]}
+setting() {
+  local key=$1 value=${2-} saved
   keys+=("$key")
   printf -v "supplied_$key" '%s' "${!key+x}"
   if [[ -f $output ]] && saved=$(grep "^$key=" "$output" | tail -n 1); then
-    line=$saved
+    value=$(parse_value "$saved")
   fi
-  parse_value "$line" "old_$key"
-  [[ -n ${!key+x} ]] || parse_value "$line" "$key"
-done < .env.example
+  printf -v "old_$key" '%s' "$value"
+  [[ -n ${!key+x} ]] || printf -v "$key" '%s' "$value"
+}
+
+setting OUTLINE_VERSION 1.13.0
+setting OUTLINE_URL
+setting OUTLINE_PORT 3000
+setting OUTLINE_TIMEZONE Europe/Berlin
+setting OUTLINE_LANGUAGE de_DE
+setting OUTLINE_TELEMETRY false
+setting OUTLINE_UPLOAD_MAX_SIZE 262144000
+
+setting OUTLINE_SECRET_KEY
+setting OUTLINE_UTILS_SECRET
+setting OUTLINE_DB_USER outline
+setting OUTLINE_DB_NAME outline
+setting OUTLINE_DB_PASSWORD
+setting OUTLINE_REDIS_PASSWORD
+
+setting OUTLINE_OIDC_ISSUER_URL
+setting OUTLINE_OIDC_CLIENT_ID
+setting OUTLINE_OIDC_CLIENT_SECRET
+setting OUTLINE_OIDC_DISPLAY_NAME "OpenID Connect"
+
+setting OUTLINE_SMTP_HOST
+setting OUTLINE_SMTP_PORT 587
+setting OUTLINE_SMTP_SECURE false
+setting OUTLINE_SMTP_USERNAME
+setting OUTLINE_SMTP_PASSWORD
+setting OUTLINE_SMTP_FROM_EMAIL
 
 changed() {
   local previous=old_$1
