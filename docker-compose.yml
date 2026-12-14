@@ -1,0 +1,98 @@
+services:
+  init:
+    image: busybox:1.37
+    restart: "no"
+    command: ["chown", "1001:1001", "/storage"]
+    volumes:
+      - ./data/outline/storage:/storage
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${OUTLINE_DB_USER:?}
+      POSTGRES_PASSWORD: ${OUTLINE_DB_PASSWORD:?}
+      POSTGRES_DB: ${OUTLINE_DB_NAME:?}
+    volumes:
+      - ./data/outline/postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -q -h 127.0.0.1 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+      start_interval: 2s
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${OUTLINE_REDIS_PASSWORD:?}
+    command: ["redis-server", "/redis.conf"]
+    configs:
+      - source: redis
+        target: /redis.conf
+    volumes:
+      - ./data/outline/redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -qx PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+      start_interval: 2s
+
+  app:
+    image: docker.getoutline.com/outlinewiki/outline:${OUTLINE_VERSION:?}
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${OUTLINE_PORT:?}:3000"
+    environment:
+      NODE_ENV: production
+      URL: ${OUTLINE_URL:?}
+      PORT: "3000"
+      TZ: ${OUTLINE_TIMEZONE:?}
+      DEFAULT_LANGUAGE: ${OUTLINE_LANGUAGE:?}
+      TELEMETRY: ${OUTLINE_TELEMETRY:-false}
+      FORCE_HTTPS: "false" # TLS terminates at the host proxy.
+      PROXY_HEADERS_TRUSTED: "true"
+      SECRET_KEY: ${OUTLINE_SECRET_KEY:?}
+      UTILS_SECRET: ${OUTLINE_UTILS_SECRET:?}
+      DATABASE_URL: postgres://${OUTLINE_DB_USER:?}:${OUTLINE_DB_PASSWORD:?}@postgres:5432/${OUTLINE_DB_NAME:?}
+      PGSSLMODE: disable
+      REDIS_URL: redis://:${OUTLINE_REDIS_PASSWORD:?}@redis:6379
+      FILE_STORAGE: local
+      FILE_STORAGE_LOCAL_ROOT_DIR: /var/lib/outline/data
+      FILE_STORAGE_UPLOAD_MAX_SIZE: ${OUTLINE_UPLOAD_MAX_SIZE:?}
+      OIDC_ISSUER_URL: ${OUTLINE_OIDC_ISSUER_URL:-}
+      OIDC_CLIENT_ID: ${OUTLINE_OIDC_CLIENT_ID:-}
+      OIDC_CLIENT_SECRET: ${OUTLINE_OIDC_CLIENT_SECRET:-}
+      OIDC_DISPLAY_NAME: ${OUTLINE_OIDC_DISPLAY_NAME:-OpenID Connect}
+      SMTP_HOST: ${OUTLINE_SMTP_HOST:-}
+      SMTP_PORT: ${OUTLINE_SMTP_PORT:-}
+      SMTP_SECURE: ${OUTLINE_SMTP_SECURE:-false}
+      SMTP_USERNAME: ${OUTLINE_SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${OUTLINE_SMTP_PASSWORD:-}
+      SMTP_FROM_EMAIL: ${OUTLINE_SMTP_FROM_EMAIL:-}
+    volumes:
+      - ./data/outline/storage:/var/lib/outline/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/_health | grep -q OK"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 120s
+      start_interval: 2s
+
+configs:
+  redis:
+    content: |
+      requirepass ${OUTLINE_REDIS_PASSWORD:?}
+      appendonly yes
