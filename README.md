@@ -4,7 +4,7 @@ Run [Outline](https://www.getoutline.com/) on one Docker host with PostgreSQL 18
 
 ## Quick start
 
-Use Bash 3.2+, [Docker Engine 28+](https://docs.docker.com/engine/network/port-publishing/) and [Docker Compose 2.23.1+](https://docs.docker.com/reference/compose-file/configs/). Point a dedicated domain at your reverse proxy. **Restrict access to yourself during setup.** The first account becomes an administrator.
+Use Bash 3.2+, [Docker Engine 28+](https://docs.docker.com/engine/network/port-publishing/) and a current [Docker Compose plugin](https://docs.docker.com/compose/install/). Point a dedicated domain at your reverse proxy. **Restrict access to yourself during setup.** The first account becomes an administrator.
 
 ```sh
 ./generate-env.sh
